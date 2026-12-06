@@ -1,0 +1,15 @@
+# Generated datasets, intermediate files, indexes, and experiment outputs
+/code/data/
+/code/data/experiments/fever_pilot/
+/code/indexes/
+
+# Local Python environments and bytecode
+/code/.venv/
+/code/venv/
+__pycache__/
+*.py[cod]
+
+# Local editor and OS files
+.DS_Store
+.idea/
+.vscode/
