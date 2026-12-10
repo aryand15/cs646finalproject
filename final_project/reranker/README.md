@@ -72,6 +72,7 @@ Metrics are from `final_project/evaluate.py`. Nothing was tuned on this subset. 
 | ReasonIR-8B (4-bit, Roland's run) | 0.404 | 0.636 | 0.716 | 0.536 | 0.605 | 0.682 |
 | NLI checkpoint, no fine-tuning | 0.311 | 0.532 | 0.604 | 0.430 | 0.516 | 0.579 |
 | **Evidential reranker (ours)** | **0.751** | **0.813** | **0.819** | **0.819** | **0.779** | **0.786** |
+| Reranker, BM25 negatives only (ablation) | 0.753 | 0.813 | 0.818 | 0.821 | 0.777 | 0.783 |
 
 Fine-tuning beats the base NLI checkpoint on every metric; the base checkpoint alone is slightly
 below BM25. The fine-tuned reranker's Hit@10 (0.786) is close to the BM25 ceiling (0.789).
@@ -94,9 +95,27 @@ Script: `eval_by_evidence_size.py`; output: `results/dev_by_evidence_size.tsv`.
 | NLI base | multi | 0.075 | 0.172 | 0.234 | 0.247 | 0.015 | 0.015 |
 | Evidential reranker | single | 0.797 | 0.848 | 0.850 | 0.827 | 0.843 | 0.847 |
 | Evidential reranker | multi | 0.332 | 0.502 | 0.539 | 0.752 | 0.194 | 0.239 |
+| Reranker, BM25 negatives only | single | 0.799 | 0.848 | 0.850 | 0.828 | 0.843 | 0.845 |
+| Reranker, BM25 negatives only | multi | 0.340 | 0.498 | 0.534 | 0.760 | 0.179 | 0.224 |
 
 Multi-sentence claims are few (67) and their BM25 ceiling is low (Hit@100 0.269), so those numbers
 are noisy. Sentences are scored one at a time, which is the limitation noted in the milestone.
+
+### Ablation: BM25 negatives only
+
+Same split, seed and training settings, but `mine_training_data.py pairs --neg-source bm25`: all 7
+negatives of a verifiable claim are drawn at random from its BM25 top 100 (no same-page negatives);
+NEI claims still give 8 BM25 negatives. 160,000 pairs (6,667 / 6,667 / 146,666), 0 claims skipped,
+0 claims short of 7 negatives (`results/*_bm25neg.stats.json`). The default (`--neg-source mixed`)
+re-mined byte-identical to the main model's training pairs, so the flag does not change the main run.
+
+On the dev subset the ablation is within 0.003 of the main reranker on every metric (MRR@100 0.821
+vs 0.819, Hit@10 0.783 vs 0.786): **the same-page negatives make no measurable difference here.**
+These are single runs with no significance test, so a difference this small should be read as no
+difference. For context, 1,522 of the 66,555 non-gold dev candidates (2.3%) come from a gold page,
+and 425 of the 673 verifiable claims have at least one such candidate.
+Its validation numbers (`results/val_metrics_bm25neg.json`: Hit@1 0.678 -> 0.985) are on val pairs
+mined the same BM25-only way, so they are not comparable to the main model's val numbers.
 
 ### Validation check (held-out FEVER train claims, `results/val_metrics.json`)
 
@@ -140,8 +159,15 @@ Supported/Refuted claims: BM25 MRR@100 0.411, reranker 0.793; Hit@10 0.547 vs 0.
 | Score dev: NLI base + reranker | A100 | 6:14 |
 | DPR on dev | A100 | 1:51 |
 | Score head pool with reranker | A100 | 17:07 |
+| Zip checkpoint + head pool, unzip and verify | CPU | 10:47 |
+| Ablation: mine BM25-only pairs (+ default re-mine check) | CPU | 3:34 |
+| Ablation: train (9.0 min) + score dev | A100 | 13:00 |
 
 ## Where things are (not in git)
+
+For the team Drive, packed as two zips, both verified after unzipping (every checkpoint file has
+the same md5, and scores on 5 dev claims are identical to the original's; the head-pool files have
+6,000 claims each): `reranker_checkpoint.zip` (661,749,293 bytes) and `head_pool.zip` (63,230,322 bytes).
 
 - Checkpoint: `model/final` (DeBERTa-v3-base, 738 MB, keeps `id2label` with `neutral`), usable as
   `python final_project/score_nli.py CANDS OUT path/to/final`.

@@ -9,6 +9,8 @@ pairs: one row per (claim, sentence) with an NLI label. Supported/Refuted claims
 gold sentence (label entailment/contradiction) and seven "neutral" negatives: up to three
 non-gold sentences from the gold Wikipedia pages (on topic by construction) and the rest
 from the claim's BM25 top 100. NEI claims give eight neutral negatives from their BM25 top 100.
+--neg-source bm25 (ablation) draws all seven negatives of a verifiable claim at random from its
+BM25 top 100 (no same-page negatives); the default, mixed, is the setting described above.
 
 candidates: writes candidates.jsonl and bm25_scores.jsonl in the same format as
 final_project/prepare_subset.py (BM25 top-100 only, no gold added), so score_nli.py,
@@ -94,7 +96,7 @@ class Corpus:
         return sents
 
 
-def mine_pairs(claims, corpus, rng):
+def mine_pairs(claims, corpus, rng, neg_source="mixed"):
     hits = corpus.search(claims)
     rows, stats = [], {"claims": 0, "skipped_no_gold_in_index": 0, "same_page_negs": 0, "bm25_negs": 0}
     for c in claims:
@@ -126,7 +128,9 @@ def mine_pairs(claims, corpus, rng):
         rows.append(row(pos_doc, LABEL[c["label"]], "gold"))
 
         pages = sorted({d.split("__SENT__")[0] for d in gold})
-        same = [doc for p in pages for doc in corpus.page(p) if nfc(doc[0]) not in gold]
+        # Ablation (neg_source="bm25"): no same-page negatives, so all seven come from the BM25 top 100.
+        same = [] if neg_source == "bm25" else \
+            [doc for p in pages for doc in corpus.page(p) if nfc(doc[0]) not in gold]
         negs = [(doc, "same_page") for doc in rng.sample(same, min(N_SAME_PAGE, len(same)))]
         stats["same_page_negs"] += len(negs)
         taken = {nfc(doc[0]) for doc, _ in negs}
@@ -147,6 +151,7 @@ def mine_pairs(claims, corpus, rng):
                 negs.append((doc, "same_page"))
                 stats["same_page_negs"] += 1
         rows += [row(doc, "neutral", source) for doc, source in negs]
+        stats["verifiable_short_of_negs"] = stats.get("verifiable_short_of_negs", 0) + (len(negs) < N_NEG)
         stats["claims"] += 1
     return rows, stats
 
@@ -181,13 +186,16 @@ def main():
     p.add_argument("out")
     p.add_argument("--threads", type=int, default=8)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--neg-source", choices=["mixed", "bm25"], default="mixed",
+                   help="pairs mode: mixed = same-page + BM25 negatives (default); bm25 = BM25 top 100 only (ablation)")
     a = p.parse_args()
     claims = read_claims(a.train_jsonl, a.ids)
     corpus = Corpus(a.index_dir, a.threads)
     if a.mode == "candidates":
         build_candidates(claims, corpus, a.out)
         return
-    rows, stats = mine_pairs(claims, corpus, random.Random(a.seed))
+    rows, stats = mine_pairs(claims, corpus, random.Random(a.seed), a.neg_source)
+    stats["neg_source"] = a.neg_source
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f:
         f.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
