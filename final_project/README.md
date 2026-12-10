@@ -120,7 +120,7 @@ The ReasonIR and NLI steps were run with different `transformers` versions in Co
 
 ```bash
 # ReasonIR (its custom model code fails on newer transformers)
-pip install -U "transformers==4.47.1" bitsandbytes accelerate
+pip install -r final_project/requirements_reasonir.txt
 
 # NLI scoring (pretrained or fine-tuned checkpoint)
 pip install -U transformers sentencepiece huggingface_hub
