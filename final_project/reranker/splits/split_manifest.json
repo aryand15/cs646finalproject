@@ -1,0 +1,29 @@
+{
+  "seed": 646,
+  "source": "FEVER train.jsonl",
+  "dropped_dev_text_overlap": 3,
+  "reranker_train": {
+    "claims": 20000,
+    "labels": {
+      "SUPPORTS": 6667,
+      "REFUTES": 6667,
+      "NOT ENOUGH INFO": 6666
+    }
+  },
+  "reranker_val": {
+    "claims": 1500,
+    "labels": {
+      "SUPPORTS": 500,
+      "REFUTES": 500,
+      "NOT ENOUGH INFO": 500
+    }
+  },
+  "head_pool": {
+    "claims": 6000,
+    "labels": {
+      "SUPPORTS": 2000,
+      "REFUTES": 2000,
+      "NOT ENOUGH INFO": 2000
+    }
+  }
+}
