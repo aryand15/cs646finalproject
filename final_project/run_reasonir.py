@@ -31,7 +31,7 @@ with open(out, "a", encoding="utf-8") as f, torch.no_grad():
     for c in claims:
         if c["claim_id"] in done:
             continue
-        docs = [f'{d["title"]}. {d["text"]}' for d in c["candidates"]]
+        docs = [f'{d["title"]}. {d["text"]}' if d["title"] else d["text"] for d in c["candidates"]]
         if docs:
             scores = (embed(docs, "") @ embed([c["claim"]], INSTRUCTION)[0]).tolist()
             f.write("".join(json.dumps({"claim_id": c["claim_id"], "doc_id": d["doc_id"], "score": s}) + "\n"
