@@ -248,12 +248,17 @@ the full store. URL-level R@100 0.189 on 427 claims matches Roland's number. Raw
 | Full dev: DPR (`run_dpr.py`) | L40S | 6:56 |
 | Full dev: NLI base scoring | L40S | 34:16 |
 | Full dev: evaluation | CPU | 1:49 |
+| Full dev: coverage check, zip, unzip and verify | CPU | 0:53 |
 
 ## Where things are (not in git)
 
 For the team Drive, packed as two zips, both verified after unzipping (every checkpoint file has
 the same md5, and scores on 5 dev claims are identical to the original's; the head-pool files have
 6,000 claims each): `reranker_checkpoint.zip` (661,749,293 bytes) and `head_pool.zip` (63,230,322 bytes).
+
+`full_dev_scores.zip` (90,961,692 bytes) holds the full-dev `reranker_scores.jsonl` and
+`nli_base_scores.jsonl`; both unzip md5-identical, and every one of the 1,999,800 full-dev candidates
+(19,998 claims) is scored exactly once in them and in `dpr_scores.jsonl` (`slurm/19_zip_full_dev.sbatch`).
 
 - Checkpoint: `model/final` (DeBERTa-v3-base, 738 MB, keeps `id2label` with `neutral`), usable as
   `python final_project/score_nli.py CANDS OUT path/to/final`.
