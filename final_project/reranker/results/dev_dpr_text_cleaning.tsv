@@ -1,0 +1,7 @@
+method	subset	claims	R@1	R@5	R@10	MRR@100	Hit@5	Hit@10	Hit@100
+DPR	all	673	0.498	0.728	0.775	0.633	0.688	0.738	0.789
+DPR	single	606	0.525	0.761	0.808	0.633	0.756	0.804	0.847
+DPR	multi	67	0.255	0.427	0.474	0.631	0.075	0.149	0.269
+DPR, unstripped text (Seungmin's run)	all	673	0.447	0.694	0.752	0.591	0.655	0.718	0.789
+DPR, unstripped text (Seungmin's run)	single	606	0.469	0.725	0.784	0.590	0.718	0.781	0.847
+DPR, unstripped text (Seungmin's run)	multi	67	0.244	0.417	0.461	0.602	0.090	0.149	0.269
