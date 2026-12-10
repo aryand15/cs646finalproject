@@ -1,0 +1,25 @@
+{
+  "base_model": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+  "train_pairs": 160000,
+  "val_pairs": 12000,
+  "before": {
+    "claims_with_gold": 1000,
+    "hit@1": 0.678,
+    "mrr": 0.7859011904761911,
+    "verdict_acc_on_gold": 0.974
+  },
+  "after": {
+    "claims_with_gold": 1000,
+    "hit@1": 0.985,
+    "mrr": 0.9921666666666666,
+    "verdict_acc_on_gold": 0.977
+  },
+  "train_args": {
+    "epochs": 1.0,
+    "batch": 32,
+    "grad_accum": 1,
+    "lr": 2e-05,
+    "seed": 42,
+    "precision": "bf16"
+  }
+}

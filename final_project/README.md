@@ -83,3 +83,10 @@ These files use `claim_id`, `gold_sets` and per-document scores. The sufficiency
 ## Data
 
 The candidate and score files are too large for this repository: https://drive.google.com/drive/folders/1-fjuiOOMDIrp2a8vtdcPkshHqapC6v7l?usp=drive_link.
+
+# Final Project: Evidential reranker
+
+See [`reranker/README.md`](reranker/README.md). The fixed FEVER train claim splits are in
+`reranker/splits/`: the sufficiency head must train on `head_pool_ids.txt` (or other claims not
+used by the reranker). `score_nli.py` now builds its premise with `fever_text.premise`, which adds
+the page title for FEVER sentences and leaves AVeriTeC sentences (empty title) exactly as before.

@@ -1,0 +1,17 @@
+{
+  "claims": 1500,
+  "skipped_no_gold_in_index": 0,
+  "same_page_negs": 2864,
+  "bm25_negs": 8136,
+  "labels": {
+    "entailment": 500,
+    "neutral": 11000,
+    "contradiction": 500
+  },
+  "sources": {
+    "gold": 1000,
+    "same_page": 2864,
+    "bm25": 4136,
+    "bm25_nei": 4000
+  }
+}
