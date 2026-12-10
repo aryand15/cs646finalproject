@@ -110,64 +110,87 @@ The verifier downloads its pretrained checkpoint on first use. Pass `--checkpoin
 
 At the fixed cutoff, the verifier predicted sufficient for 999 of 1,000 claims, including all 673 verifiable claims. The gold labels contained 529 sufficient cases. The verifier truncated the end of the evidence for 65 inputs. These results characterize this checkpoint and cutoff on the shared dev subset.
 
-# Final Project: ReasonIR and AVeriTeC
+## ReasonIR and AVeriTeC
 
-This folder section covers the ReasonIR reranking and AVeriTeC components for RQ1. The historical `milestone/` folder is separate and is not part of this component.
+Scripts for scoring candidates with ReasonIR-8B, building the AVeriTeC candidate sets, scoring them with NLI models, and evaluating any ranking. All scripts are in `final_project/`.
 
-## Method
+### Setup
 
-ReasonIR-8B (4-bit quantized, T4 GPU) reranks the shared BM25 top-100 sentences for a 1,000-claim random sample of the FEVER dev set (seed 42). Each candidate is encoded as its page title plus the sentence (tab-separated hyperlink labels stripped), and claims use the instruction "Given a claim, retrieve evidence that supports or refutes it: ". Metrics are Recall@k, EvidenceSetHit@k and MRR@100 over Supported and Refuted claims.
-
-AVeriTeC gold evidence is annotated as question-answer pairs with source URLs, so AVeriTeC metrics are **URL-level** (archive.org prefixes stripped before matching). They are not directly comparable to the FEVER sentence-level numbers.
-
-## Build the FEVER subset
-
-Set `FEVER_DATA` to the shared directory containing the FEVER claims, natural candidate pool, sentence text, and BM25 rankings. Set `SUBSET_DIR` to the desired output directory.
+The ReasonIR and NLI steps were run with different `transformers` versions in Colab on a Tesla T4 (15 GB):
 
 ```bash
-python final_project/prepare_subset.py "$FEVER_DATA" "$SUBSET_DIR" 1000
+# ReasonIR (its custom model code fails on newer transformers)
+pip install -U "transformers==4.47.1" bitsandbytes accelerate
+
+# NLI scoring (pretrained or fine-tuned checkpoint)
+pip install -U transformers sentencepiece huggingface_hub
 ```
 
-The script produces candidate rows with the claim, label, gold evidence sets, and candidate sentence IDs, titles and text. It also writes the corresponding BM25 scores.
+Run the NLI steps first, or restart the runtime between them.
 
-## Run ReasonIR
+### 1. FEVER: ReasonIR on a 1,000-claim sample
 
-Set `DEV_CANDIDATES` to the prepared subset’s candidate data and `REASONIR_SCORES` to the desired output path.
+Inputs are the shared `claims.jsonl`, `candidate_pool_natural.jsonl`, `candidate_docs.jsonl` and `bm25_rankings.jsonl`.
 
 ```bash
-python final_project/run_reasonir.py "$DEV_CANDIDATES" "$REASONIR_SCORES"
+python final_project/prepare_subset.py path/to/data path/to/subset 1000
+python final_project/run_reasonir.py path/to/subset/candidates.jsonl path/to/reasonir_scores.jsonl
+python final_project/evaluate.py path/to/subset/candidates.jsonl path/to/reasonir_scores.jsonl
 ```
 
-Output rows contain `claim_id`, `doc_id` and `score` (higher is better). Rerunning resumes from the last completed claim.
+`prepare_subset.py` samples 1,000 dev claims (seed 42), strips the tab-separated hyperlink text from sentences, and matches gold IDs to candidates after Unicode (NFC) normalization. `run_reasonir.py` uses 4-bit ReasonIR-8B with the fixed instruction "Given a claim, retrieve evidence that supports or refutes it: " and encodes candidates as "title. sentence". Rerunning it resumes from the last scored claim. `evaluate.py` reports Recall@k, EvidenceSetHit@k and MRR@100 over Supported/Refuted claims.
 
-## Evaluate
+### 2. AVeriTeC: URL-level evaluation
+
+Inputs are `data/dev.json` and `data_store/dev_top_k_sentences.json` from the AVeriTeC release (https://huggingface.co/chenxwh/AVeriTeC).
 
 ```bash
-python final_project/evaluate.py "$DEV_CANDIDATES" "$REASONIR_SCORES"
+# build candidates and BM25 scores
+python final_project/prepare_averitec.py prepare data/dev.json data_store/dev_top_k_sentences.json out
+python final_project/prepare_averitec.py aggregate out out/bm25_sentence_scores.jsonl out/bm25_url_scores.jsonl
+python final_project/evaluate.py out/url_candidates.jsonl out/bm25_url_scores.jsonl
+
+# pretrained NLI (not fine-tuned)
+python final_project/score_nli.py out/sentence_candidates.jsonl out/nli_sentence_scores.jsonl
+python final_project/prepare_averitec.py aggregate out out/nli_sentence_scores.jsonl out/nli_url_scores.jsonl
+python final_project/evaluate.py out/url_candidates.jsonl out/nli_url_scores.jsonl
+
+# fine-tuned reranker (pass the checkpoint folder)
+python final_project/score_nli.py out/sentence_candidates.jsonl out/finetuned_sentence_scores.jsonl path/to/checkpoint
+python final_project/prepare_averitec.py aggregate out out/finetuned_sentence_scores.jsonl out/finetuned_url_scores.jsonl
+python final_project/evaluate.py out/url_candidates.jsonl out/finetuned_url_scores.jsonl
+
+# ReasonIR
+python final_project/run_reasonir.py out/sentence_candidates.jsonl out/reasonir_sentence_scores.jsonl
+python final_project/prepare_averitec.py aggregate out out/reasonir_sentence_scores.jsonl out/reasonir_url_scores.jsonl
+python final_project/evaluate.py out/url_candidates.jsonl out/reasonir_url_scores.jsonl
 ```
 
-Any method that writes `claim_id`, `doc_id`, `score` rows can be evaluated the same way.
+AVeriTeC annotates evidence as question-answer pairs with source URLs, so a candidate sentence is relevant if its page URL matches an annotated source URL (archive.org prefixes removed). A URL's score is the maximum over its sentences, and only Supported/Refuted claims are evaluated. These URL-level numbers are not comparable to the FEVER sentence-level numbers. Only 150 of 967 gold URLs (15.5%) are in the BM25 top 100, which caps Recall@100 at 0.189 for every method.
 
-## AVeriTeC
+### Results (our runs)
 
-Set `AVERITEC_DEV` and `TOP_SENTENCES` to the dev claims and retrieved sentences from the AVeriTeC release. Set `PREPARED_DIR` to the preparation output directory. Use its sentence and URL candidates as `SENTENCE_CANDIDATES` and `URL_CANDIDATES`, and choose output paths for `SENTENCE_SCORES` and `URL_SCORES`.
+FEVER dev sample (1,000 claims, 673 verifiable), same BM25 top-100 candidates:
 
-```bash
-python final_project/prepare_averitec.py prepare "$AVERITEC_DEV" "$TOP_SENTENCES" "$PREPARED_DIR"
-python final_project/score_nli.py "$SENTENCE_CANDIDATES" "$SENTENCE_SCORES"
-python final_project/prepare_averitec.py aggregate "$PREPARED_DIR" "$SENTENCE_SCORES" "$URL_SCORES"
-python final_project/evaluate.py "$URL_CANDIDATES" "$URL_SCORES"
-```
+| Method | R@1 | R@5 | R@10 | R@100 | MRR@100 | Hit@5 |
+|---|---|---|---|---|---|---|
+| BM25 | 0.319 | 0.548 | 0.630 | 0.821 | 0.453 | 0.525 |
+| ReasonIR-8B (4-bit) | 0.404 | 0.636 | 0.716 | 0.821 | 0.536 | 0.605 |
 
-`score_nli.py` takes an optional third argument, a model name or local checkpoint path (default: the pretrained `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli`). Sentence scores are aggregated to URL scores by taking the maximum.
+AVeriTeC dev (427 Supported/Refuted claims), URL-level:
 
-## Note on formats
+| Method | R@1 | R@5 | R@10 | R@100 | MRR@100 | Hit@10 |
+|---|---|---|---|---|---|---|
+| BM25 | 0.020 | 0.049 | 0.071 | 0.189 | 0.069 | 0.033 |
+| Pretrained NLI | 0.009 | 0.034 | 0.063 | 0.189 | 0.047 | 0.030 |
+| Fine-tuned reranker | 0.021 | 0.052 | 0.089 | 0.189 | 0.077 | 0.040 |
+| ReasonIR-8B (4-bit) | 0.025 | 0.061 | 0.103 | 0.189 | 0.079 | 0.059 |
 
-These files use `claim_id`, `gold_sets` and per-document scores. The sufficiency labeler uses `id`, `gold_evidence_sets` and `ranked_doc_ids`, so a small conversion is needed to use these scores with it.
+These come from one sample each and have no significance tests.
 
-## Data
+### Data
 
-Download the shared experiment data from the [project data folder](https://drive.google.com/drive/folders/1-fjuiOOMDIrp2a8vtdcPkshHqapC6v7l?usp=drive_link).
+The candidate and score files are too large for this repository: [project data folder](https://drive.google.com/drive/folders/1-fjuiOOMDIrp2a8vtdcPkshHqapC6v7l?usp=drive_link).
 
 # Final Project: Evidential reranker
 
